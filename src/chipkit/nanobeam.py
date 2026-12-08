@@ -27,3 +27,44 @@ def hole_positions(
     gaps = np.concatenate([taper_gaps, np.full(n_mirror, a_mirror)])
     right = a_cavity / 2 + np.concatenate([[0.0], np.cumsum(gaps)])
     return np.concatenate([-right[::-1],right])
+
+def _circle(x: float, y: float, radius: float, n_points: int = 64) -> NDArray[np.float64]:
+    angles = np.linspace(0, 2 * np.pi, n_points, endpoint=False)
+    return np.column_stack([x + radius * np.cos(angles), y + radius * np.sin(angles)])
+
+@gf.cell
+def nanobeam(
+    width: float = 0.70,
+    hole_radius: float = 0.09,
+    n_mirror: int = 10,
+    n_taper: int = 6,
+    a_mirror: float = 0.33,
+    a_cavity: float = 0.30,
+    end_length: float = 2.0,
+    layer: tuple = DEVICE,
+) -> gf.Component:
+    """Beam along x, centred on the origin, with the holes cut out of it."""
+    if 2 * hole_radius >= width:
+        raise ValueError("holes must be narrower than the beam")
+    xs = hole_positions(n_mirror, n_taper, a_mirror, a_cavity)
+    half_length = xs[-1] + hole_radius + end_length
+    body = gf.Component()
+    body.add_polygon(
+        [
+            (-half_length, -width / 2),
+            (half_length, -width / 2),
+            (half_length, width / 2),
+            (-half_length, width / 2),
+        ],
+        layer=layer,
+    )
+    holes = gf.Component()
+    for x in xs:
+        holes.add_polygon(_circle(x, 0.0, hole_radius), layer=layer)
+    c = gf.Component()
+    c.add_polygon(body.get_region(layer) - holes.get_region(layer), layer=layer)
+    c.add_port(name="o1", center=(-half_length, 0), width=width, orientation=180, layer=layer)
+    c.add_port(name="o2", center=(half_length, 0), width=width, orientation=0, layer=layer)
+    c.info["n_holes"] = int(xs.size)
+    c.info["length"] = round(float(2 * half_length), 4)
+    return c
