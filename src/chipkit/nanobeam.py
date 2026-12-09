@@ -28,9 +28,11 @@ def hole_positions(
     right = a_cavity / 2 + np.concatenate([[0.0], np.cumsum(gaps)])
     return np.concatenate([-right[::-1],right])
 
+
 def _circle(x: float, y: float, radius: float, n_points: int = 64) -> NDArray[np.float64]:
     angles = np.linspace(0, 2 * np.pi, n_points, endpoint=False)
     return np.column_stack([x + radius * np.cos(angles), y + radius * np.sin(angles)])
+
 
 @gf.cell
 def nanobeam(
@@ -67,4 +69,20 @@ def nanobeam(
     c.add_port(name="o2", center=(half_length, 0), width=width, orientation=0, layer=layer)
     c.info["n_holes"] = int(xs.size)
     c.info["length"] = round(float(2 * half_length), 4)
+    return c
+
+
+@gf.cell
+def etch_mask(
+    component: gf.Component,
+    margin: float = 2.0,
+    layer_in: tuple = DEVICE,
+    layer_out: tuple = ETCH,
+) -> gf.Component:
+    """Tone inversion: everything inside the grown bounding box that is NOT on layer_in."""
+    c = gf.Component()
+    c.add_ref(component)
+    box = component.dbbox().enlarged(margin, margin)  # bounding box in um, grown by the margin
+    window = gf.kdb.Region(box.to_itype(c.kcl.dbu))  # the same box as a region in database units
+    c.add_polygon(window - component.get_region(layer_in), layer=layer_out)
     return c
