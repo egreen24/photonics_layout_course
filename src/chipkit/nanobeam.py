@@ -86,3 +86,42 @@ def etch_mask(
     window = gf.kdb.Region(box.to_itype(c.kcl.dbu))  # the same box as a region in database units
     c.add_polygon(window - component.get_region(layer_in), layer=layer_out)
     return c
+
+
+def sweep_rows(scales: tuple[float, ...], pitch: float = 10.0) -> list[dict]:
+    """One row per device in a lattice-scaling sweep: name, scale, sizes and position."""
+    rows = []
+    for i, scale in enumerate(scales):
+        rows.append(
+            {
+                "name": f"NB{i:02d}",
+                "scale": float(scale),
+                "a_mirror_um": round(0.33 * scale, 4),
+                "a_cavity_um": round(0.30 * scale, 4),
+                "hole_radius_um": round(0.09 * scale, 4),
+                "x_um": 0.0,
+                "y_um": float(i * pitch),
+            }
+        )
+    return rows
+
+
+@gf.cell
+def nanobeam_sweep(
+    scales: tuple[float, ...] = (0.96, 0.98, 1.00, 1.02, 1.04),
+    pitch: float = 10.0,
+    text_size: float = 3.0,
+) -> gf.Component:
+    """Nanobeams with scaled lattice and holes, stacked along y, each with its name beside it."""
+    c = gf.Component()
+    for row in sweep_rows(scales, pitch):
+        beam = c << nanobeam(
+            hole_radius=row["hole_radius_um"],
+            a_mirror=row["a_mirror_um"],
+            a_cavity=row["a_cavity_um"],
+        )
+        beam.move((row["x_um"], row["y_um"]))
+        label = c << gf.components.text(row["name"], size=text_size, layer=TEXT)
+        label.xmax = beam.xmin - 3.0
+        label.y = row["y_um"]
+    return c
