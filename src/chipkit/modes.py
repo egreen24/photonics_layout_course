@@ -48,3 +48,20 @@ def slab_neff(
     if mismatch(low) < 0:
         raise ValueError(f"{polarization}{mode} is not guided (below cut-off)")
     return float(brentq(mismatch, low, high))
+
+
+def strip_neff(width: float = 0.5, thickness: float = 0.22, wavelength: float = 1.55) -> float:
+    """Effective index of the fundamental TE-like mode of a silicon strip in oxide."""
+    n_clad = n_sio2(wavelength)
+    n_slab = slab_neff(n_si(wavelength), n_clad, thickness, wavelength, "TE")
+    return slab_neff(n_slab, n_clad, width, wavelength, "TM")
+
+
+def group_index(
+    width: float = 0.5, thickness: float = 0.22, wavelength: float = 1.55, step: float = 1e-3
+) -> float:
+    """n_g = n_eff - wavelength * d(n_eff)/d(wavelength), by a central difference."""
+    upper = strip_neff(width, thickness, wavelength + step)
+    lower = strip_neff(width, thickness, wavelength - step)
+    slope = (upper - lower) / (2 * step)
+    return strip_neff(width, thickness, wavelength) - wavelength * slope
